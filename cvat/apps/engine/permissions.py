@@ -1031,6 +1031,7 @@ class JobPermission(OpenPolicyAgentPermission, DownloadExportedExtension):
             ("return_flagged_frames", "POST"): Scopes.UPDATE_STAGE,
             ("split", "POST"): Scopes.UPDATE_ASSIGNEE,
             ("people_list", "GET"): Scopes.LIST,
+            ("label_search", "GET"): Scopes.LIST,
             ("people", "PATCH"): Scopes.UPDATE_ASSIGNEE,
             ("send_to_review", "POST"): Scopes.SEND_TO_REVIEW,
             ("download_dataset", "GET"): DownloadExportedExtension.Scopes.DOWNLOAD_EXPORTED_FILE,

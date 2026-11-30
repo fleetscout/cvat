@@ -430,6 +430,18 @@ function HeaderComponent(props: Props): JSX.Element {
                     Board
                 </Button>
                 <Button
+                    className={getButtonClassName('search')}
+                    type='link'
+                    value='search'
+                    href='/search'
+                    onClick={(event: React.MouseEvent): void => {
+                        event.preventDefault();
+                        history.push('/search');
+                    }}
+                >
+                    Search
+                </Button>
+                <Button
                     className={getButtonClassName('tasks')}
                     type='link'
                     value='tasks'

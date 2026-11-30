@@ -3349,8 +3349,8 @@ paths:
     post:
       operationId: jobs_create_split
       description: |
-        Divides the frames of a job in the annotation stage into equal, contiguous parts,
-        one per person. The job keeps the first part and is assigned to the first person.
+        Divides the frames of a job in the annotation stage into contiguous parts, one
+        per person. The parts are equal unless frame_counts gives each person's size. The job keeps the first part and is assigned to the first person.
         Each other part becomes a new job in the same task, assigned to the next person,
         with its annotations and issues.
 
@@ -3463,6 +3463,71 @@ paths:
             application/vnd.cvat+json:
               schema:
                 $ref: '#/components/schemas/JobValidationLayoutRead'
+          description: ''
+  /api/jobs/label_search:
+    get:
+      operationId: jobs_retrieve_label_search
+      description: |
+        Lists the frames of a project or task that have shapes or tags of the chosen
+        labels, in task and frame order, from the annotation jobs the user can see.
+        Tracks are not searched.
+      summary: Find frames that contain chosen labels
+      parameters:
+      - in: query
+        name: labels
+        schema:
+          type: string
+        description: Comma-separated label IDs
+        required: true
+      - in: query
+        name: match
+        schema:
+          type: string
+          enum:
+          - all
+          - any
+        description: Frames with any of the labels (default), or with all of them
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+        description: Default 48, at most 200
+      - in: query
+        name: project_id
+        schema:
+          type: integer
+      - in: query
+        name: stage
+        schema:
+          type: string
+          enum:
+          - acceptance
+          - annotation
+          - validation
+        description: Only jobs in this stage
+      - in: query
+        name: task_id
+        schema:
+          type: integer
+      tags:
+      - jobs
+      security:
+      - tokenAuth: []
+      - accessTokenAuth: []
+      - sessionAuth: []
+        csrfAuth: []
+        csrfHeaderAuth: []
+      - basicAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.cvat+json:
+              schema:
+                $ref: '#/components/schemas/LabelSearchResult'
           description: ''
   /api/jobs/people:
     get:
@@ -10373,6 +10438,14 @@ components:
             User IDs of the people to split the job between, in order. The job keeps the first
             part of its frames and goes to the first person; each other person gets a new job
           minItems: 2
+        frame_counts:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          description: |
+            How many frames each person gets, in the same order as the assignees. The counts
+            must add up to the job's frame count. If left out, everyone gets an equal share
       required:
       - assignees
     JobStage:
@@ -10532,6 +10605,78 @@ components:
             a parent label
       required:
       - name
+    LabelSearchFrame:
+      type: object
+      properties:
+        task_id:
+          type: integer
+        task_name:
+          type: string
+        job_id:
+          type: integer
+        job_stage:
+          type: string
+        job_state:
+          type: string
+        frame:
+          type: integer
+          description: Frame number in the task
+        frame_name:
+          type: string
+          nullable: true
+        labels:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabelSearchFrameLabel'
+      required:
+      - frame
+      - frame_name
+      - job_id
+      - job_stage
+      - job_state
+      - labels
+      - task_id
+      - task_name
+    LabelSearchFrameLabel:
+      type: object
+      properties:
+        label_id:
+          type: integer
+        count:
+          type: integer
+          description: Objects of this label on the frame
+      required:
+      - count
+      - label_id
+    LabelSearchLabel:
+      type: object
+      properties:
+        label_id:
+          type: integer
+        frames:
+          type: integer
+          description: Matching frames with this label
+      required:
+      - frames
+      - label_id
+    LabelSearchResult:
+      type: object
+      properties:
+        count:
+          type: integer
+          description: Matching frames in total
+        labels:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabelSearchLabel'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/LabelSearchFrame'
+      required:
+      - count
+      - labels
+      - results
     LabelType:
       enum:
       - any

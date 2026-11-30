@@ -250,13 +250,34 @@ def even_chunks(frames: Sequence[int], parts: int) -> list[list[int]]:
     return chunks
 
 
+def sized_chunks(frames: Sequence[int], sizes: Sequence[int]) -> list[list[int]]:
+    "Splits sorted frames into contiguous runs of the given sizes, which must add up to the total"
+
+    if any(size < 1 for size in sizes):
+        raise ValidationError("Everyone must get at least one frame")
+
+    if sum(sizes) != len(frames):
+        raise ValidationError(
+            f"The frame counts add up to {sum(sizes)}, but this job has {len(frames)} frames"
+        )
+
+    chunks, start = [], 0
+    for size in sizes:
+        chunks.append(list(frames[start : start + size]))
+        start += size
+    return chunks
+
+
 @transaction.atomic
-def split_between(job_id: int, *, assignee_ids: Sequence[int]) -> list[models.Job]:
+def split_between(
+    job_id: int, *, assignee_ids: Sequence[int], frame_counts: Sequence[int] | None = None
+) -> list[models.Job]:
     """
     Divides an annotation job between several people.
 
-    The job's frames are split into equal, contiguous runs, one per person, in the order the
-    people are given. The original job keeps the first run and is assigned to the first person.
+    The job's frames are split into contiguous runs, one per person, in the order the people
+    are given. Each run has the size given in `frame_counts`, or the runs are equal if no
+    counts are given. The original job keeps the first run and is assigned to the first person.
     Every other run becomes a new job in the same task, with its annotations and issues.
 
     Returns the jobs in assignee order, the original job first.
@@ -267,6 +288,9 @@ def split_between(job_id: int, *, assignee_ids: Sequence[int]) -> list[models.Jo
 
     if len(set(assignee_ids)) != len(assignee_ids):
         raise ValidationError("Each person can only be chosen once")
+
+    if frame_counts is not None and len(frame_counts) != len(assignee_ids):
+        raise ValidationError("Give one frame count for each person")
 
     db_job = (
         models.Job.objects.select_for_update(of=("self",))
@@ -284,7 +308,10 @@ def split_between(job_id: int, *, assignee_ids: Sequence[int]) -> list[models.Jo
             f"{len(assignee_ids)} people"
         )
 
-    first, *rest = even_chunks(frames, len(assignee_ids))
+    if frame_counts is None:
+        first, *rest = even_chunks(frames, len(assignee_ids))
+    else:
+        first, *rest = sized_chunks(frames, frame_counts)
 
     _move_frames(db_job, flagged=[], kept=first, frame_provider=frame_provider)
 

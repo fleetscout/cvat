@@ -7,8 +7,9 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 
-from cvat.apps.engine.job_split import even_chunks
+from cvat.apps.engine.job_split import even_chunks, sized_chunks
 from cvat.apps.engine.models import (
     Issue,
     Job,
@@ -240,12 +241,13 @@ class JobSplitBetweenPeopleAPITestCase(ApiTestBase):
 
         self.people = [self.owner.id, self.assignee.id, self.annotator.id]
 
-    def _post(self, user, assignees, job_id=None):
+    def _post(self, user, assignees, job_id=None, frame_counts=None):
+        data = {"assignees": assignees}
+        if frame_counts is not None:
+            data["frame_counts"] = frame_counts
         with ForceLogin(user, self.client):
             return self.client.post(
-                f"/api/jobs/{job_id or self.job.id}/split",
-                data={"assignees": assignees},
-                format="json",
+                f"/api/jobs/{job_id or self.job.id}/split", data=data, format="json"
             )
 
     @staticmethod
@@ -268,6 +270,38 @@ class JobSplitBetweenPeopleAPITestCase(ApiTestBase):
         for job in jobs:
             self.assertEqual(job.stage, StageChoice.ANNOTATION)
             self.assertEqual(job.type, JobType.ANNOTATION)
+
+    def test_gives_each_person_the_frame_count_chosen(self):
+        response = self._post(self.admin, self.people, frame_counts=[10, 60, 30])
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        jobs = [Job.objects.get(pk=item["id"]) for item in response.data]
+        self.assertEqual([j.assignee_id for j in jobs], self.people)
+        self.assertEqual(self._frames_of(jobs[0]), list(range(0, 10)))
+        self.assertEqual(self._frames_of(jobs[1]), list(range(10, 70)))
+        self.assertEqual(self._frames_of(jobs[2]), list(range(70, 100)))
+        # Pre-labels and issues follow their frames
+        self.assertEqual(LabeledShape.objects.get(frame=40).job_id, jobs[1].id)
+        self.assertEqual(Issue.objects.get(frame=70).job_id, jobs[2].id)
+
+    def test_rejects_frame_counts_that_do_not_add_up(self):
+        for counts in ([10, 60, 29], [10, 60, 31]):
+            with self.subTest(counts=counts):
+                response = self._post(self.admin, self.people, frame_counts=counts)
+
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertEqual(Job.objects.filter(segment__task_id=self.task.id).count(), 1)
+
+    def test_rejects_a_zero_frame_count(self):
+        response = self._post(self.admin, self.people, frame_counts=[0, 70, 30])
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_rejects_a_frame_count_per_person_mismatch(self):
+        response = self._post(self.admin, self.people, frame_counts=[50, 50])
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Job.objects.filter(segment__task_id=self.task.id).count(), 1)
 
     def test_moves_pre_labels_and_issues_with_their_frames(self):
         jobs = [item["id"] for item in self._post(self.admin, self.people).data]
@@ -346,6 +380,17 @@ class JobSplitBetweenPeopleAPITestCase(ApiTestBase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
         parts = [self._frames_of(Job.objects.get(pk=item["id"])) for item in response.data]
         self.assertEqual(parts, [list(range(34, 51)), list(range(51, 67))])
+
+
+class SizedChunksTest(SimpleTestCase):
+    def test_runs_have_the_given_sizes_in_order(self):
+        self.assertEqual(sized_chunks(list(range(6)), [1, 3, 2]), [[0], [1, 2, 3], [4, 5]])
+
+    def test_sizes_must_add_up_and_be_positive(self):
+        with self.assertRaises(ValidationError):
+            sized_chunks(list(range(6)), [1, 3, 1])
+        with self.assertRaises(ValidationError):
+            sized_chunks(list(range(6)), [0, 6])
 
 
 class EvenChunksTest(SimpleTestCase):

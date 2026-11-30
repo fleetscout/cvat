@@ -20,10 +20,14 @@ function url(path: string): string {
     return `${core.config.backendAPI}${path}`;
 }
 
-export async function splitJobBetween(jobId: number, assigneeIds: number[]): Promise<WorkflowJob[]> {
+export async function splitJobBetween(
+    jobId: number,
+    assigneeIds: number[],
+    frameCounts?: number[],
+): Promise<WorkflowJob[]> {
     const response = await core.server.request(url(`/jobs/${jobId}/split`), {
         method: 'POST',
-        data: { assignees: assigneeIds },
+        data: frameCounts ? { assignees: assigneeIds, frame_counts: frameCounts } : { assignees: assigneeIds },
     }) as { data: WorkflowJob[] };
     return response.data;
 }

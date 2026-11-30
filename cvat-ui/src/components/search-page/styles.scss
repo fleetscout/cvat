@@ -1,0 +1,125 @@
+// Copyright (C) CVAT.ai Corporation
+//
+// SPDX-License-Identifier: MIT
+
+@import 'base';
+
+.cvat-search-page {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: $grid-unit-size * 2;
+    overflow: hidden;
+
+    .cvat-search-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: $grid-unit-size;
+        margin-bottom: $grid-unit-size * 2;
+
+        .cvat-search-title {
+            font-size: 20px;
+            margin-right: $grid-unit-size * 2;
+        }
+
+        .cvat-search-project-select {
+            width: 220px;
+        }
+
+        .cvat-search-label-select {
+            min-width: 280px;
+            max-width: 520px;
+            flex: 1;
+        }
+
+        .cvat-search-stage-select {
+            width: 140px;
+        }
+    }
+
+    .cvat-search-summary {
+        margin-bottom: $grid-unit-size;
+    }
+
+    .cvat-search-results {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    .cvat-search-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: $grid-unit-size * 2;
+    }
+
+    .cvat-search-grid-loading {
+        opacity: 0.5;
+    }
+
+    .cvat-search-card {
+        display: flex;
+        flex-direction: column;
+        border: 1px solid $border-color-1;
+        border-radius: 8px;
+        overflow: hidden;
+        background: $background-color-1;
+        color: inherit;
+
+        &:hover {
+            border-color: $border-color-hover;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+        }
+    }
+
+    .cvat-search-thumbnail {
+        aspect-ratio: 4 / 3;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: $background-color-2;
+
+        img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .cvat-search-thumbnail-failed {
+            font-size: 28px;
+            opacity: 0.4;
+        }
+    }
+
+    .cvat-search-card-body {
+        display: flex;
+        flex-direction: column;
+        padding: $grid-unit-size;
+        gap: 2px;
+
+        .cvat-search-card-name {
+            font-weight: 600;
+        }
+
+        .cvat-search-card-job {
+            font-size: 12px;
+        }
+    }
+
+    .cvat-search-card-labels {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-top: 4px;
+
+        .ant-tag {
+            margin: 0;
+        }
+    }
+
+    .cvat-search-pagination {
+        margin-top: $grid-unit-size * 2;
+        text-align: center;
+    }
+}

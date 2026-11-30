@@ -131,6 +131,7 @@ from cvat.apps.engine.serializers import (
     IssueWriteSerializer,
     JobDataMetaWriteSerializer,
     JobPeopleReadSerializer,
+    LabelSearchResultSerializer,
     JobPeopleWriteSerializer,
     JobReadSerializer,
     JobReturnFlaggedFramesSerializer,
@@ -3007,8 +3008,8 @@ class JobViewSet(
     @extend_schema(
         summary="Split a job between several people",
         description=textwrap.dedent("""\
-            Divides the frames of a job in the annotation stage into equal, contiguous parts,
-            one per person. The job keeps the first part and is assigned to the first person.
+            Divides the frames of a job in the annotation stage into contiguous parts, one
+            per person. The parts are equal unless frame_counts gives each person's size. The job keeps the first part and is assigned to the first person.
             Each other part becomes a new job in the same task, assigned to the next person,
             with its annotations and issues.
 
@@ -3047,10 +3048,143 @@ class JobViewSet(
                     )
                 )
 
-        jobs = job_split.split_between(pk, assignee_ids=assignee_ids)
+        jobs = job_split.split_between(
+            pk,
+            assignee_ids=assignee_ids,
+            frame_counts=request_serializer.validated_data.get("frame_counts"),
+        )
 
         response_serializer = JobReadSerializer(jobs, many=True, context={"request": request})
         return Response(response_serializer.data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(
+        summary="Find frames that contain chosen labels",
+        description=textwrap.dedent("""\
+            Lists the frames of a project or task that have shapes or tags of the chosen
+            labels, in task and frame order, from the annotation jobs the user can see.
+            Tracks are not searched.
+        """),
+        parameters=[
+            OpenApiParameter("project_id", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY),
+            OpenApiParameter("task_id", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY),
+            OpenApiParameter(
+                "labels",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                required=True,
+                description="Comma-separated label IDs",
+            ),
+            OpenApiParameter(
+                "match",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                enum=["any", "all"],
+                description="Frames with any of the labels (default), or with all of them",
+            ),
+            OpenApiParameter(
+                "stage",
+                type=OpenApiTypes.STR,
+                location=OpenApiParameter.QUERY,
+                enum=[c.value for c in models.StageChoice],
+                description="Only jobs in this stage",
+            ),
+            OpenApiParameter("page", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY),
+            OpenApiParameter(
+                "page_size",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                description="Default 48, at most 200",
+            ),
+        ],
+        responses={"200": LabelSearchResultSerializer},
+    )
+    @action(detail=False, methods=["GET"], url_path="label_search", pagination_class=None)
+    def label_search(self, request: ExtendedRequest):
+        from cvat.apps.fs_workflow import label_search
+
+        params = request.query_params
+
+        def int_param(name: str, default: int | None = None) -> int | None:
+            value = params.get(name)
+            if value in (None, ""):
+                return default
+            try:
+                return int(value)
+            except ValueError as ex:
+                raise ValidationError(f"{name} must be a number") from ex
+
+        project_id, task_id = int_param("project_id"), int_param("task_id")
+        if (project_id is None) == (task_id is None):
+            raise ValidationError("Give either project_id or task_id")
+
+        try:
+            label_ids = sorted({int(i) for i in params.get("labels", "").split(",") if i.strip()})
+        except ValueError as ex:
+            raise ValidationError("labels must be a comma-separated list of label IDs") from ex
+        if not label_ids:
+            raise ValidationError("Choose at least one label")
+
+        known = set(
+            label_search.project_labels(project_id=project_id, task_id=task_id)
+            .filter(id__in=label_ids)
+            .values_list("id", flat=True)
+        )
+        unknown = [i for i in label_ids if i not in known]
+        if unknown:
+            raise ValidationError(
+                "These labels are not in this project or task: {}".format(
+                    ", ".join(map(str, unknown))
+                )
+            )
+
+        match = params.get("match", label_search.MATCH_ANY)
+        if match not in (label_search.MATCH_ANY, label_search.MATCH_ALL):
+            raise ValidationError("match must be 'any' or 'all'")
+
+        page = max(1, int_param("page", 1))
+        page_size = min(200, max(1, int_param("page_size", 48)))
+
+        perm = JobPermission.create_scope_list(request)
+        jobs = perm.filter(Job.objects.all())
+        if task_id is not None:
+            jobs = jobs.filter(segment__task_id=task_id)
+        else:
+            jobs = jobs.filter(segment__task__project_id=project_id)
+        stage = params.get("stage")
+        if stage:
+            if stage not in {c.value for c in models.StageChoice}:
+                raise ValidationError("Unknown stage")
+            jobs = jobs.filter(stage=stage)
+
+        result = label_search.search(
+            jobs,
+            label_ids=label_ids,
+            match=match,
+            offset=(page - 1) * page_size,
+            limit=page_size,
+        )
+
+        data = {
+            "count": result.count,
+            "labels": [{"label_id": i, "frames": result.label_frames.get(i, 0)} for i in label_ids],
+            "results": [
+                {
+                    "task_id": hit.job.segment.task.id,
+                    "task_name": hit.job.segment.task.name,
+                    "job_id": hit.job.id,
+                    "job_stage": hit.job.stage,
+                    "job_state": hit.job.state,
+                    "frame": hit.frame,
+                    "frame_name": hit.name,
+                    "labels": [
+                        {"label_id": label_id, "count": n}
+                        for label_id, n in sorted(hit.labels.items())
+                    ],
+                }
+                for hit in result.hits
+            ],
+        }
+        return Response(LabelSearchResultSerializer(data).data)
 
     @extend_schema(
         summary="Get the annotator and reviewer of several jobs",

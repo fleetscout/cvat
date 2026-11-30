@@ -2,9 +2,11 @@
 //
 // SPDX-License-Identifier: MIT
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Modal from 'antd/lib/modal';
 import Select from 'antd/lib/select';
+import InputNumber from 'antd/lib/input-number';
+import Button from 'antd/lib/button';
 import Text from 'antd/lib/typography/Text';
 import notification from 'antd/lib/notification';
 
@@ -26,6 +28,7 @@ function sizes(total: number, parts: number): number[] {
 function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
     const [options, setOptions] = useState<UserOption[]>([]);
     const [chosen, setChosen] = useState<UserOption[]>([]);
+    const [counts, setCounts] = useState<(number | null)[]>([]);
     const [saving, setSaving] = useState(false);
     const frames = job.frameCount ?? (job.stopFrame - job.startFrame + 1);
 
@@ -35,18 +38,38 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
 
     useEffect(() => load(''), []);
 
-    const preview = useMemo(() => {
-        if (chosen.length < 2) return null;
-        const parts = sizes(frames, chosen.length);
-        return chosen.map((user, i) => `${user.username}: ${parts[i]}`).join(', ');
-    }, [chosen, frames]);
+    // Everyone starts with an equal share; changing the people starts the shares again
+    useEffect(() => {
+        setCounts(chosen.length ? sizes(frames, chosen.length) : []);
+    }, [chosen.length, frames]);
 
+    const total = counts.reduce<number>((sum, count) => sum + (count ?? 0), 0);
     const tooMany = chosen.length > frames;
+    const allSet = counts.length === chosen.length && counts.every((count) => !!count && count >= 1);
+    const valid = chosen.length >= 2 && !tooMany && allSet && total === frames;
+    const left = frames - total;
+    const preview = chosen.map((user, i) => `${user.username}: ${counts[i] ?? 0}`).join(', ');
+
+    const setCount = (index: number, value: number | null): void => {
+        setCounts((current) => current.map((count, i) => (i === index ? value : count)));
+    };
+
+    // Gives whatever is left over (or takes the excess) from the last person
+    const fillLast = (): void => {
+        setCounts((current) => {
+            const others = current.slice(0, -1).reduce<number>((sum, count) => sum + (count ?? 0), 0);
+            return [...current.slice(0, -1), Math.max(0, frames - others)];
+        });
+    };
 
     const onOk = async (): Promise<void> => {
         setSaving(true);
         try {
-            const jobs = await splitJobBetween(job.id, chosen.map((user) => user.id));
+            const jobs = await splitJobBetween(
+                job.id,
+                chosen.map((user) => user.id),
+                counts.map((count) => count as number),
+            );
             notification.success({
                 message: `Job ${job.id} split into ${jobs.length} jobs`,
                 description: preview,
@@ -70,14 +93,15 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
             className='cvat-modal-split-job'
             title={`Split job ${job.id} between people`}
             okText='Split'
-            okButtonProps={{ disabled: chosen.length < 2 || tooMany, loading: saving }}
+            okButtonProps={{ disabled: !valid, loading: saving }}
             onOk={onOk}
             onCancel={onClose}
             destroyOnClose
         >
             <Text>
                 {`This job has ${frames} frames. Choose who to share it with, in order. `}
-                Each person gets an equal run of frames, with any pre-labels on them.
+                Each person gets a run of frames, with any pre-labels on them. Shares start equal;
+                change the numbers to give someone more or fewer.
             </Text>
             <Select
                 mode='multiple'
@@ -95,7 +119,57 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
                     setChosen(ids.map((id) => known.get(id)).filter(Boolean) as UserOption[]);
                 }}
             />
-            {preview && !tooMany && <Text type='secondary'>{`Frames each: ${preview}`}</Text>}
+            {chosen.length >= 2 && !tooMany && (
+                <div className='cvat-split-job-counts' style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {chosen.map((user, i) => (
+                        <div
+                            key={user.id}
+                            className='cvat-split-job-count-row'
+                            style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+                            }}
+                        >
+                            <Text className='cvat-split-job-count-name' ellipsis>{user.username}</Text>
+                            <InputNumber
+                                className='cvat-split-job-count-input'
+                                min={1}
+                                max={frames}
+                                precision={0}
+                                value={counts[i]}
+                                onChange={(value) => setCount(i, value as number | null)}
+                                addonAfter='frames'
+                                style={{ width: 170 }}
+                            />
+                        </div>
+                    ))}
+                    <div
+                        className='cvat-split-job-count-total'
+                        style={{
+                            display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+                        }}
+                    >
+                        <Text type={left === 0 ? 'secondary' : 'danger'}>
+                            {left === 0 && `All ${frames} frames shared out`}
+                            {left > 0 && `${left} of ${frames} frames not given to anyone yet`}
+                            {left < 0 && `${-left} frames too many: this job has ${frames}`}
+                        </Text>
+                        <span>
+                            {left !== 0 && (
+                                <Button type='link' size='small' onClick={fillLast}>
+                                    {`Balance with ${chosen[chosen.length - 1].username}`}
+                                </Button>
+                            )}
+                            <Button
+                                type='link'
+                                size='small'
+                                onClick={() => setCounts(sizes(frames, chosen.length))}
+                            >
+                                Share evenly
+                            </Button>
+                        </span>
+                    </div>
+                </div>
+            )}
             {tooMany && <Text type='danger'>More people than frames. Choose fewer people.</Text>}
         </Modal>
     );

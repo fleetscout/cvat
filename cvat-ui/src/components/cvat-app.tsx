@@ -34,6 +34,7 @@ import SelectCSUpdatingSchemeModal from 'components/update-linked-cs-modal/selec
 
 import JobsPageComponent from 'components/jobs-page/jobs-page';
 import BoardPageComponent from 'components/board-page/board-page';
+import SearchPageComponent from 'components/search-page/search-page';
 import ModelsPageComponent from 'components/models-page/models-page';
 
 import TasksPageContainer from 'containers/tasks-page/tasks-page';
@@ -577,6 +578,7 @@ class CVATApplication extends React.PureComponent<CVATAppProps & RouteComponentP
                                         <Route exact path='/tasks/:tid/jobs/:jid/analytics' component={AnalyticsReportPage} />
                                         <Route exact path='/jobs' component={JobsPageComponent} />
                                         <Route exact path='/board' component={BoardPageComponent} />
+                                        <Route exact path='/search' component={SearchPageComponent} />
                                         <Route exact path='/cloudstorages' component={CloudStoragesPageComponent} />
                                         <Route
                                             exact

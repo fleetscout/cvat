@@ -1730,6 +1730,22 @@ class JobSplitSerializer(serializers.Serializer):
             part of its frames and goes to the first person; each other person gets a new job
         """),
     )
+    frame_counts = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        help_text=textwrap.dedent("""\
+            How many frames each person gets, in the same order as the assignees. The counts
+            must add up to the job's frame count. If left out, everyone gets an equal share
+        """),
+    )
+
+    def validate(self, attrs):
+        frame_counts = attrs.get("frame_counts")
+        if frame_counts is not None and len(frame_counts) != len(attrs["assignees"]):
+            raise serializers.ValidationError(
+                {"frame_counts": "Give one frame count for each person"}
+            )
+        return attrs
 
     def validate_assignees(self, value: list[int]) -> list[int]:
         missing = set(value) - set(User.objects.filter(pk__in=value).values_list("id", flat=True))
@@ -1739,6 +1755,33 @@ class JobSplitSerializer(serializers.Serializer):
             )
 
         return value
+
+
+class LabelSearchFrameLabelSerializer(serializers.Serializer):
+    label_id = serializers.IntegerField()
+    count = serializers.IntegerField(help_text="Objects of this label on the frame")
+
+
+class LabelSearchFrameSerializer(serializers.Serializer):
+    task_id = serializers.IntegerField()
+    task_name = serializers.CharField()
+    job_id = serializers.IntegerField()
+    job_stage = serializers.CharField()
+    job_state = serializers.CharField()
+    frame = serializers.IntegerField(help_text="Frame number in the task")
+    frame_name = serializers.CharField(allow_null=True)
+    labels = LabelSearchFrameLabelSerializer(many=True)
+
+
+class LabelSearchLabelSerializer(serializers.Serializer):
+    label_id = serializers.IntegerField()
+    frames = serializers.IntegerField(help_text="Matching frames with this label")
+
+
+class LabelSearchResultSerializer(serializers.Serializer):
+    count = serializers.IntegerField(help_text="Matching frames in total")
+    labels = LabelSearchLabelSerializer(many=True)
+    results = LabelSearchFrameSerializer(many=True)
 
 
 class JobPeopleReadSerializer(serializers.Serializer):

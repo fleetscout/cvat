@@ -45,6 +45,8 @@ function QuickImageButtons(): JSX.Element {
                 <Button
                     type='link'
                     className={cls('brightness', brightness !== 100)}
+                    // Send to Review's label is wider than its button, so keep clear of it
+                    style={{ marginLeft: 16 }}
                     onClick={() => dispatch(changeBrightnessLevel(nextStep(BRIGHTNESS_STEPS, brightness)))}
                 >
                     <BulbOutlined />

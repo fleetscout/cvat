@@ -17,7 +17,7 @@ import { saveAnnotationsAsync } from 'actions/annotation-actions';
 import { updateJobAsync } from 'actions/jobs-actions';
 import { Job, JobStage, JobState } from 'cvat-core-wrapper';
 import {
-    UserOption, getJobPeople, returnFlaggedFrames, setJobPeople,
+    UserOption, displayName, getJobPeople, returnFlaggedFrames, setJobPeople,
 } from './api';
 import UserSelect from './user-select';
 
@@ -66,7 +66,7 @@ function ApproveJobButton(): JSX.Element | null {
                 notification.success({
                     message: `Job ${job.id} approved`,
                     description: `${flaggedFrames.size} flagged frame${flaggedFrames.size === 1 ? '' : 's'} sent back as job ${returned.id}` +
-                        `${returned.assignee ? ` to ${returned.assignee.username}` : ' (not assigned yet)'}.`,
+                        `${annotator ? ` to ${displayName(annotator)}` : ' (not assigned yet)'}.`,
                     className: 'cvat-notification-approve-job-done',
                 });
             } else {

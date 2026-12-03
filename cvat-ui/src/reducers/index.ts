@@ -1093,6 +1093,9 @@ export interface PlayerSettingsState {
     brightnessLevel: number;
     contrastLevel: number;
     saturationLevel: number;
+    // Quick view toggles from the annotation top bar
+    imageGrayscale: boolean;
+    imageInvert: boolean;
 }
 
 export interface WorkspaceSettingsState {

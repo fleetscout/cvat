@@ -53,6 +53,12 @@ async function getUsersByUsernames(usernames: string[]): Promise<User[]> {
     return usernames.map((username) => usersByUsername[username]).filter(Boolean);
 }
 
+// Two people can share initials or a first name, so show the full name with the username
+function nameOf(user: User): string {
+    const full = [user.firstName, user.lastName].filter(Boolean).join(' ');
+    return full ? `${full} (${user.username})` : user.username;
+}
+
 function imagesIn(job: Job): number {
     return job.frameCount ?? (job.stopFrame - job.startFrame + 1);
 }
@@ -144,7 +150,7 @@ function DistributeJobsModal(props: Readonly<Props>): JSX.Element {
                     }
                 },
                 ({ job, assignee }, idx, total) => (
-                    `Assigning job #${job.id} to ${assignee.username} (${idx + 1}/${total})`
+                    `Assigning job #${job.id} to ${nameOf(assignee)} (${idx + 1}/${total})`
                 ),
                 onDone,
             )).catch((error: unknown) => {
@@ -207,7 +213,7 @@ function DistributeJobsModal(props: Readonly<Props>): JSX.Element {
             onCancel={onCancel}
             onOk={onDistribute}
         >
-            <Text strong>Usernames</Text>
+            <Text strong>People</Text>
             <div onPasteCapture={onPaste}>
                 <Select
                     className='cvat-distribute-jobs-users'
@@ -220,7 +226,7 @@ function DistributeJobsModal(props: Readonly<Props>): JSX.Element {
                     open={suggestionsOpen}
                     onDropdownVisibleChange={setSuggestionsOpen}
                     value={users.map((user) => user.id)}
-                    options={knownUsers.map((user) => ({ value: user.id, label: user.username }))}
+                    options={knownUsers.map((user) => ({ value: user.id, label: nameOf(user) }))}
                     onSearch={(search: string) => (search ? searchUsers(search, setOptions) : resetOptions())}
                     onBlur={resetOptions}
                     onChange={(ids: number[]) => {
@@ -246,7 +252,7 @@ function DistributeJobsModal(props: Readonly<Props>): JSX.Element {
                     <div className='cvat-distribute-jobs-totals'>
                         {totals.map(({ user, jobs: jobCount, images }) => (
                             <React.Fragment key={user.id}>
-                                <span>{user.username}</span>
+                                <span>{nameOf(user)}</span>
                                 <span>{`${jobCount} job${jobCount === 1 ? '' : 's'}`}</span>
                                 <span>{`${images} image${images === 1 ? '' : 's'}`}</span>
                             </React.Fragment>
@@ -263,7 +269,7 @@ function DistributeJobsModal(props: Readonly<Props>): JSX.Element {
                         </Link>
                         <Text type='secondary'>{`${imagesIn(job)} images`}</Text>
                         <ArrowRightOutlined />
-                        <span>{assignee.username}</span>
+                        <span>{nameOf(assignee)}</span>
                     </React.Fragment>
                 ))}
             </div>

@@ -11,7 +11,9 @@ import Text from 'antd/lib/typography/Text';
 import notification from 'antd/lib/notification';
 
 import { Job } from 'cvat-core-wrapper';
-import { UserOption, searchUsers, splitJobBetween } from './api';
+import {
+    UserOption, displayName, searchUsers, splitJobBetween,
+} from './api';
 
 interface Props {
     job: Job;
@@ -46,9 +48,13 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
     const total = counts.reduce<number>((sum, count) => sum + (count ?? 0), 0);
     const tooMany = chosen.length > frames;
     const allSet = counts.length === chosen.length && counts.every((count) => !!count && count >= 1);
-    const valid = chosen.length >= 2 && !tooMany && allSet && total === frames;
     const left = frames - total;
-    const preview = chosen.map((user, i) => `${user.username}: ${counts[i] ?? 0}`).join(', ');
+    // Frames nobody takes stay behind as a spare job with no one assigned. One person alone must leave some spare.
+    const valid = chosen.length >= 1 && !tooMany && allSet && left >= 0 && (chosen.length >= 2 || left > 0);
+    const preview = [
+        ...chosen.map((user, i) => `${displayName(user)}: ${counts[i] ?? 0}`),
+        ...(left > 0 ? [`unassigned: ${left}`] : []),
+    ].join(', ');
 
     const setCount = (index: number, value: number | null): void => {
         setCounts((current) => current.map((count, i) => (i === index ? value : count)));
@@ -101,7 +107,8 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
             <Text>
                 {`This job has ${frames} frames. Choose who to share it with, in order. `}
                 Each person gets a run of frames, with any pre-labels on them. Shares start equal;
-                change the numbers to give someone more or fewer.
+                change the numbers to give someone more or fewer. Frames you do not give to anyone
+                stay as a spare job in Unassigned, to hand out later.
             </Text>
             <Select
                 mode='multiple'
@@ -109,17 +116,18 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
                 allowClear
                 className='cvat-split-job-users'
                 style={{ width: '100%', margin: '12px 0' }}
-                placeholder='Choose at least two people'
+                placeholder='Choose one or more people'
                 filterOption={false}
                 onSearch={load}
                 value={chosen.map((user) => user.id)}
-                options={options.map((user) => ({ value: user.id, label: user.username }))}
+                options={[...options, ...chosen.filter((user) => !options.some((option) => option.id === user.id))]
+                    .map((user) => ({ value: user.id, label: displayName(user) }))}
                 onChange={(ids: number[]) => {
                     const known = new Map([...options, ...chosen].map((user) => [user.id, user]));
                     setChosen(ids.map((id) => known.get(id)).filter(Boolean) as UserOption[]);
                 }}
             />
-            {chosen.length >= 2 && !tooMany && (
+            {chosen.length >= 1 && !tooMany && (
                 <div className='cvat-split-job-counts' style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     {chosen.map((user, i) => (
                         <div
@@ -129,7 +137,7 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
                                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
                             }}
                         >
-                            <Text className='cvat-split-job-count-name' ellipsis>{user.username}</Text>
+                            <Text className='cvat-split-job-count-name' ellipsis>{displayName(user)}</Text>
                             <InputNumber
                                 className='cvat-split-job-count-input'
                                 min={1}
@@ -148,15 +156,20 @@ function SplitJobModal({ job, onClose, onDone }: Readonly<Props>): JSX.Element {
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
                         }}
                     >
-                        <Text type={left === 0 ? 'secondary' : 'danger'}>
-                            {left === 0 && `All ${frames} frames shared out`}
-                            {left > 0 && `${left} of ${frames} frames not given to anyone yet`}
+                        <Text
+                            className='cvat-split-job-count-left'
+                            type={left < 0 || (left === 0 && chosen.length < 2) ? 'danger' : 'secondary'}
+                        >
+                            {left === 0 && chosen.length >= 2 && `All ${frames} frames shared out`}
+                            {left === 0 && chosen.length < 2 &&
+                                'Give this person fewer frames to leave some spare, or choose more people'}
+                            {left > 0 && `${left} of ${frames} frames stay unassigned as a spare job`}
                             {left < 0 && `${-left} frames too many: this job has ${frames}`}
                         </Text>
                         <span>
                             {left !== 0 && (
                                 <Button type='link' size='small' onClick={fillLast}>
-                                    {`Balance with ${chosen[chosen.length - 1].username}`}
+                                    {`Give the rest to ${displayName(chosen[chosen.length - 1])}`}
                                 </Button>
                             )}
                             <Button

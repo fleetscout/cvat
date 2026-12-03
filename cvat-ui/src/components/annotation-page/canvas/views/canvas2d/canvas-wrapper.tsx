@@ -85,6 +85,14 @@ import CanvasTipsComponent from './canvas-hints';
 const cvat = getCore();
 const MAX_DISTANCE_TO_OPEN_SHAPE = 50;
 
+// Levels are fractions (1 = unchanged). Greyscale and invert come last so they act on the adjusted image.
+function cssImageFilter(
+    brightness: number, contrast: number, saturation: number, grayscale: boolean, invert: boolean,
+): string {
+    return `brightness(${brightness}) contrast(${contrast}) saturate(${saturation})` +
+        `${grayscale ? ' grayscale(1)' : ''}${invert ? ' invert(1)' : ''}`;
+}
+
 interface StateToProps {
     canvasInstance: Canvas | Canvas3d | null;
     jobInstance: any;
@@ -114,6 +122,8 @@ interface StateToProps {
     brightnessLevel: number;
     contrastLevel: number;
     saturationLevel: number;
+    imageGrayscale: boolean;
+    imageInvert: boolean;
     resetZoom: boolean;
     smoothImage: boolean;
     focusedObjectPadding: number;
@@ -208,6 +218,8 @@ function mapStateToProps(state: CombinedState): StateToProps {
                 brightnessLevel,
                 contrastLevel,
                 saturationLevel,
+                imageGrayscale,
+                imageInvert,
                 resetZoom,
                 smoothImage,
             },
@@ -263,6 +275,8 @@ function mapStateToProps(state: CombinedState): StateToProps {
         brightnessLevel: brightnessLevel / 100,
         contrastLevel: contrastLevel / 100,
         saturationLevel: saturationLevel / 100,
+        imageGrayscale,
+        imageInvert,
         resetZoom,
         smoothImage,
         focusedObjectPadding,
@@ -513,6 +527,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             brightnessLevel,
             contrastLevel,
             saturationLevel,
+            imageGrayscale,
+            imageInvert,
             showObjectsTextAlways,
             textFontSize,
             controlPointsSize,
@@ -629,11 +645,14 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         if (
             brightnessLevel !== prevProps.brightnessLevel ||
             contrastLevel !== prevProps.contrastLevel ||
-            saturationLevel !== prevProps.saturationLevel
+            saturationLevel !== prevProps.saturationLevel ||
+            imageGrayscale !== prevProps.imageGrayscale ||
+            imageInvert !== prevProps.imageInvert
         ) {
             canvasInstance.configure({
-                CSSImageFilter:
-                    `brightness(${brightnessLevel}) contrast(${contrastLevel}) saturate(${saturationLevel})`,
+                CSSImageFilter: cssImageFilter(
+                    brightnessLevel, contrastLevel, saturationLevel, imageGrayscale, imageInvert,
+                ),
             });
         }
 
@@ -1225,6 +1244,8 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
             brightnessLevel,
             contrastLevel,
             saturationLevel,
+            imageGrayscale,
+            imageInvert,
         } = this.props;
         const { canvasInstance } = this.props as { canvasInstance: Canvas };
 
@@ -1241,8 +1262,9 @@ class CanvasWrapperComponent extends React.PureComponent<Props> {
         canvasInstance.grid(gridSize, gridSize);
 
         canvasInstance.configure({
-            CSSImageFilter:
-                `brightness(${brightnessLevel}) contrast(${contrastLevel}) saturate(${saturationLevel})`,
+            CSSImageFilter: cssImageFilter(
+                brightnessLevel, contrastLevel, saturationLevel, imageGrayscale, imageInvert,
+            ),
         });
 
         canvasInstance.fitCanvas();

@@ -22,6 +22,8 @@ import {
     changeSaturationLevel,
     changeGridSize,
     resetImageFilters,
+    switchImageGrayscale,
+    switchImageInvert,
 } from 'actions/settings-actions';
 import { clamp } from 'utils/math';
 import { GridColor, CombinedState, PlayerSettingsState } from 'reducers';
@@ -133,7 +135,7 @@ export default function ImageSetupsContent(): JSX.Element {
                         <Col span={12}>
                             <Slider
                                 min={50}
-                                max={200}
+                                max={400}
                                 value={brightnessLevel}
                                 onChange={(value: number | [number, number]): void => {
                                     dispatch(changeBrightnessLevel(value as number));
@@ -183,6 +185,8 @@ export default function ImageSetupsContent(): JSX.Element {
                             dispatch(changeBrightnessLevel(defaultValue));
                             dispatch(changeContrastLevel(defaultValue));
                             dispatch(changeSaturationLevel(defaultValue));
+                            dispatch(switchImageGrayscale(false));
+                            dispatch(switchImageInvert(false));
                             dispatch(resetImageFilters());
                         }}
                     >

@@ -10,7 +10,7 @@ import notification from 'antd/lib/notification';
 
 import CVATTooltip from 'components/common/cvat-tooltip';
 import {
-    JobPeople, UserOption, displayName, initials, setJobPeople,
+    JobPeople, UserOption, displayName, initials, personName, setJobPeople,
 } from 'components/job-workflow/api';
 import UserSelect from 'components/job-workflow/user-select';
 
@@ -24,12 +24,18 @@ const ROLE_TITLE: Record<Role, string> = {
 function PersonBadge({ kind, user }: { kind: Role; user: UserOption | null }): JSX.Element {
     return (
         <CVATTooltip overlay={`${ROLE_TITLE[kind]}: ${user ? displayName(user) : 'nobody yet'}`}>
-            <Avatar
-                size='small'
-                className={`cvat-board-card-person cvat-board-card-${kind}${user ? '' : ' cvat-board-card-person-empty'}`}
-            >
-                {user ? initials(user) : '?'}
-            </Avatar>
+            <span className={`cvat-board-card-person-row cvat-board-card-person-row-${kind}`}>
+                <Avatar
+                    size='small'
+                    className={`cvat-board-card-person cvat-board-card-${kind}${user ? '' : ' cvat-board-card-person-empty'}`}
+                >
+                    {user ? initials(user) : '?'}
+                </Avatar>
+                {/* Initials alone are not enough: several people share them */}
+                <span className='cvat-board-card-person-name'>
+                    {user ? personName(user) : `No ${kind}`}
+                </span>
+            </span>
         </CVATTooltip>
     );
 }

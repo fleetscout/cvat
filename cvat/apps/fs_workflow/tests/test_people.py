@@ -213,6 +213,37 @@ class JobPeopleAPITestCase(ApiTestBase):
         response = self._list(self.owner, [self.job.id])
         self.assertEqual(response.data[0]["reviewer"]["id"], self.reviewer.id)
 
+    def test_moving_a_job_to_review_from_the_job_menu_keeps_its_annotator(self):
+        # The ordinary job update, used by the stage menu on the jobs and task pages
+        with ForceLogin(self.admin, self.client):
+            response = self.client.patch(
+                f"/api/jobs/{self.job.id}",
+                data={"stage": "validation", "assignee": self.reviewer.id},
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+        response = self._list(self.owner, [self.job.id])
+        self.assertEqual(response.data[0]["annotator"]["id"], self.annotator.id)
+        self.assertEqual(response.data[0]["reviewer"]["id"], self.reviewer.id)
+
+    def test_accepting_a_job_from_the_job_menu_keeps_its_reviewer(self):
+        self.assertEqual(
+            self._send(self.annotator, {"reviewer": self.reviewer.id}).status_code,
+            status.HTTP_200_OK,
+        )
+        with ForceLogin(self.owner, self.client):
+            response = self.client.patch(
+                f"/api/jobs/{self.job.id}",
+                data={"stage": "acceptance", "state": "completed", "assignee": None},
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+
+        response = self._list(self.owner, [self.job.id])
+        self.assertEqual(response.data[0]["annotator"]["id"], self.annotator.id)
+        self.assertEqual(response.data[0]["reviewer"]["id"], self.reviewer.id)
+
     def test_a_lead_sending_an_unassigned_job_is_not_recorded_as_its_annotator(self):
         self.job.assignee = None
         self.job.save()

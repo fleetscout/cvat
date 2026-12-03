@@ -284,13 +284,40 @@ class JobSplitBetweenPeopleAPITestCase(ApiTestBase):
         self.assertEqual(LabeledShape.objects.get(frame=40).job_id, jobs[1].id)
         self.assertEqual(Issue.objects.get(frame=70).job_id, jobs[2].id)
 
-    def test_rejects_frame_counts_that_do_not_add_up(self):
-        for counts in ([10, 60, 29], [10, 60, 31]):
-            with self.subTest(counts=counts):
-                response = self._post(self.admin, self.people, frame_counts=counts)
+    def test_rejects_frame_counts_that_add_up_to_too_many(self):
+        response = self._post(self.admin, self.people, frame_counts=[10, 60, 31])
 
-                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-                self.assertEqual(Job.objects.filter(segment__task_id=self.task.id).count(), 1)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Job.objects.filter(segment__task_id=self.task.id).count(), 1)
+
+    def test_frames_left_over_become_an_unassigned_spare_job(self):
+        response = self._post(self.admin, self.people, frame_counts=[10, 20, 30])
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        jobs = [Job.objects.get(pk=item["id"]) for item in response.data]
+        self.assertEqual([j.assignee_id for j in jobs], [*self.people, None])
+        self.assertEqual(self._frames_of(jobs[2]), list(range(30, 60)))
+        self.assertEqual(self._frames_of(jobs[3]), list(range(60, 100)))
+        self.assertEqual(jobs[3].stage, StageChoice.ANNOTATION)
+        self.assertEqual(jobs[3].state, "new")
+        # Pre-labels and issues on the spare frames stay with them
+        self.assertEqual(LabeledShape.objects.get(frame=99).job_id, jobs[3].id)
+        self.assertEqual(Issue.objects.get(frame=70).job_id, jobs[3].id)
+
+    def test_one_person_can_take_part_of_a_job_and_leave_the_rest_spare(self):
+        response = self._post(self.admin, [self.annotator.id], frame_counts=[25])
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        jobs = [Job.objects.get(pk=item["id"]) for item in response.data]
+        self.assertEqual([j.assignee_id for j in jobs], [self.annotator.id, None])
+        self.assertEqual(jobs[0].id, self.job.id)
+        self.assertEqual([len(self._frames_of(j)) for j in jobs], [25, 75])
+
+    def test_one_person_cannot_take_the_whole_job_by_splitting(self):
+        response = self._post(self.admin, [self.annotator.id], frame_counts=[100])
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Job.objects.filter(segment__task_id=self.task.id).count(), 1)
 
     def test_rejects_a_zero_frame_count(self):
         response = self._post(self.admin, self.people, frame_counts=[0, 70, 30])
@@ -391,6 +418,13 @@ class SizedChunksTest(SimpleTestCase):
             sized_chunks(list(range(6)), [1, 3, 1])
         with self.assertRaises(ValidationError):
             sized_chunks(list(range(6)), [0, 6])
+        with self.assertRaises(ValidationError):
+            sized_chunks(list(range(6)), [4, 3], allow_spare=True)
+
+    def test_spare_frames_come_last_when_allowed(self):
+        self.assertEqual(
+            sized_chunks(list(range(6)), [1, 3], allow_spare=True), [[0], [1, 2, 3], [4, 5]]
+        )
 
 
 class EvenChunksTest(SimpleTestCase):

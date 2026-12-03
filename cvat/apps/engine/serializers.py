@@ -1356,6 +1356,13 @@ class JobWriteSerializer(serializers.ModelSerializer):
             "state", models.StateChoice.NEW if stage != instance.stage else instance.state
         )
 
+        if stage != instance.stage:
+            # Keep who annotated and who reviewed the job before it changes hands, so frames
+            # sent back later go to the person who did the work, whichever screen moved the job
+            from cvat.apps.fs_workflow import people as job_people
+
+            job_people.remember_people(instance)
+
         if "stage" in validated_data or "state" in validated_data:
             if stage == models.StageChoice.ANNOTATION:
                 validated_data["status"] = models.StatusChoice.ANNOTATION
@@ -1724,18 +1731,20 @@ class JobReturnFlaggedFramesSerializer(serializers.Serializer):
 class JobSplitSerializer(serializers.Serializer):
     assignees = serializers.ListField(
         child=serializers.IntegerField(),
-        min_length=2,
+        min_length=1,
         help_text=textwrap.dedent("""\
             User IDs of the people to split the job between, in order. The job keeps the first
-            part of its frames and goes to the first person; each other person gets a new job
+            part of its frames and goes to the first person; each other person gets a new job.
+            One person is enough when frame_counts leaves some frames spare
         """),
     )
     frame_counts = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
         required=False,
         help_text=textwrap.dedent("""\
-            How many frames each person gets, in the same order as the assignees. The counts
-            must add up to the job's frame count. If left out, everyone gets an equal share
+            How many frames each person gets, in the same order as the assignees. If the counts
+            add up to less than the job's frame count, the frames left over become one more
+            job with nobody assigned. If left out, everyone gets an equal share
         """),
     )
 

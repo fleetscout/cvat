@@ -96,6 +96,12 @@ export function displayName(user: UserOption): string {
     return full ? `${full} (${user.username})` : user.username;
 }
 
+// The name to show on its own, where the username would be clutter: the full name when there is one
+export function personName(user: UserOption): string {
+    const full = [user.first_name, user.last_name].filter(Boolean).join(' ');
+    return full || user.username;
+}
+
 export function initials(user: UserOption): string {
     const parts = [user.first_name, user.last_name].filter((part): part is string => !!part);
     const source = parts.length ? parts : user.username.split(/[._\-\s@]+/).filter(Boolean);

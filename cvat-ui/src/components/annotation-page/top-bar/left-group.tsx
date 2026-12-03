@@ -23,6 +23,7 @@ import { finishDrawAvailable } from 'utils/drawing';
 import NullFrameButton from 'components/job-workflow/null-frame-button';
 import ApproveJobButton from 'components/job-workflow/approve-job-button';
 import SendToReviewButton from 'components/job-workflow/send-to-review-button';
+import QuickImageButtons from 'components/job-workflow/quick-image-buttons';
 import SaveAnnotationsButton from './save-annotations-button';
 
 interface Props {
@@ -129,6 +130,7 @@ function LeftGroup(props: Props): JSX.Element {
                 <NullFrameButton />
                 <SendToReviewButton />
                 <ApproveJobButton />
+                <QuickImageButtons />
                 {includesDoneButton ? (
                     <CVATTooltip overlay={`Press "${drawShortcut}" to finish`}>
                         <Button type='link' className='cvat-annotation-header-done-button cvat-annotation-header-button' onClick={onFinishDraw}>

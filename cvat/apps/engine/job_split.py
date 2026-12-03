@@ -250,13 +250,20 @@ def even_chunks(frames: Sequence[int], parts: int) -> list[list[int]]:
     return chunks
 
 
-def sized_chunks(frames: Sequence[int], sizes: Sequence[int]) -> list[list[int]]:
-    "Splits sorted frames into contiguous runs of the given sizes, which must add up to the total"
+def sized_chunks(
+    frames: Sequence[int], sizes: Sequence[int], *, allow_spare: bool = False
+) -> list[list[int]]:
+    """
+    Splits sorted frames into contiguous runs of the given sizes.
+
+    The sizes must add up to the total, unless `allow_spare` is set. Then they may add up to
+    less, and the frames left over are returned as one more run at the end.
+    """
 
     if any(size < 1 for size in sizes):
         raise ValidationError("Everyone must get at least one frame")
 
-    if sum(sizes) != len(frames):
+    if sum(sizes) > len(frames) or (sum(sizes) < len(frames) and not allow_spare):
         raise ValidationError(
             f"The frame counts add up to {sum(sizes)}, but this job has {len(frames)} frames"
         )
@@ -265,6 +272,8 @@ def sized_chunks(frames: Sequence[int], sizes: Sequence[int]) -> list[list[int]]
     for size in sizes:
         chunks.append(list(frames[start : start + size]))
         start += size
+    if start < len(frames):
+        chunks.append(list(frames[start:]))
     return chunks
 
 
@@ -280,11 +289,14 @@ def split_between(
     counts are given. The original job keeps the first run and is assigned to the first person.
     Every other run becomes a new job in the same task, with its annotations and issues.
 
-    Returns the jobs in assignee order, the original job first.
+    When the counts add up to less than the job has, the frames left over become one more
+    job with nobody assigned, to hand out later. One person is then enough.
+
+    Returns the jobs in assignee order, the original job first and the spare job, if any, last.
     """
 
-    if len(assignee_ids) < 2:
-        raise ValidationError("Choose at least two people to split a job between")
+    if not assignee_ids:
+        raise ValidationError("Choose at least one person")
 
     if len(set(assignee_ids)) != len(assignee_ids):
         raise ValidationError("Each person can only be chosen once")
@@ -311,12 +323,21 @@ def split_between(
     if frame_counts is None:
         first, *rest = even_chunks(frames, len(assignee_ids))
     else:
-        first, *rest = sized_chunks(frames, frame_counts)
+        first, *rest = sized_chunks(frames, frame_counts, allow_spare=True)
+
+    if not rest:
+        raise ValidationError(
+            "Choose at least two people, or give one person fewer frames than the job has "
+            "to leave the rest unassigned"
+        )
 
     _move_frames(db_job, flagged=[], kept=first, frame_provider=frame_provider)
 
+    # A run with nobody to take it is the spare, which stays unassigned
+    new_assignee_ids = [*assignee_ids[1:], None][: len(rest)]
+
     jobs = [db_job]
-    for chunk, assignee_id in zip(rest, assignee_ids[1:]):
+    for chunk, assignee_id in zip(rest, new_assignee_ids):
         db_new_job = _create_job_for_frames(
             db_job,
             frames=chunk,

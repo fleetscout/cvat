@@ -118,13 +118,34 @@
         }
 
         .cvat-board-card-footer {
-            align-items: center;
+            align-items: flex-end;
+            gap: $grid-unit-size;
         }
 
         .cvat-board-card-people {
             display: inline-flex;
-            gap: $grid-unit-size * 0.5;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: $grid-unit-size * 0.25;
+            min-width: 0;
             cursor: pointer;
+        }
+
+        .cvat-board-card-person-row {
+            display: inline-flex;
+            align-items: center;
+            gap: $grid-unit-size * 0.5;
+            max-width: 100%;
+        }
+
+        .cvat-board-card-person-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .cvat-board-card-person-empty + .cvat-board-card-person-name {
+            color: #8c8c8c;
         }
 
         .cvat-board-card-person {

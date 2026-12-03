@@ -43,6 +43,8 @@ export enum SettingsActionTypes {
     CHANGE_BRIGHTNESS_LEVEL = 'CHANGE_BRIGHTNESS_LEVEL',
     CHANGE_CONTRAST_LEVEL = 'CHANGE_CONTRAST_LEVEL',
     CHANGE_SATURATION_LEVEL = 'CHANGE_SATURATION_LEVEL',
+    SWITCH_IMAGE_GRAYSCALE = 'SWITCH_IMAGE_GRAYSCALE',
+    SWITCH_IMAGE_INVERT = 'SWITCH_IMAGE_INVERT',
     SWITCH_AUTO_SAVE = 'SWITCH_AUTO_SAVE',
     CHANGE_AUTO_SAVE_INTERVAL = 'CHANGE_AUTO_SAVE_INTERVAL',
     CHANGE_FOCUSED_OBJECT_PADDING = 'CHANGE_FOCUSED_OBJECT_PADDING',
@@ -277,6 +279,24 @@ export function changeContrastLevel(level: number): AnyAction {
         type: SettingsActionTypes.CHANGE_CONTRAST_LEVEL,
         payload: {
             level,
+        },
+    };
+}
+
+export function switchImageGrayscale(enabled: boolean): AnyAction {
+    return {
+        type: SettingsActionTypes.SWITCH_IMAGE_GRAYSCALE,
+        payload: {
+            enabled,
+        },
+    };
+}
+
+export function switchImageInvert(enabled: boolean): AnyAction {
+    return {
+        type: SettingsActionTypes.SWITCH_IMAGE_INVERT,
+        payload: {
+            enabled,
         },
     };
 }

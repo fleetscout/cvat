@@ -3011,7 +3011,8 @@ class JobViewSet(
             Divides the frames of a job in the annotation stage into contiguous parts, one
             per person. The parts are equal unless frame_counts gives each person's size. The job keeps the first part and is assigned to the first person.
             Each other part becomes a new job in the same task, assigned to the next person,
-            with its annotations and issues.
+            with its annotations and issues. If frame_counts adds up to less than the job has,
+            the frames left over become one more job with nobody assigned, returned last.
 
             Only annotation jobs with shapes and tags are supported. In an organisation,
             everyone chosen must be an active member of it.
@@ -3019,7 +3020,8 @@ class JobViewSet(
         request=JobSplitSerializer,
         responses={
             "201": OpenApiResponse(
-                JobReadSerializer(many=True), description="The jobs, in the order of the people"
+                JobReadSerializer(many=True),
+                description="The jobs, in the order of the people, then the spare job if any",
             ),
             "400": OpenApiResponse(description="The job cannot be split"),
         },

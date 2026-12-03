@@ -61,6 +61,8 @@ const defaultState: SettingsState = {
         brightnessLevel: 100,
         contrastLevel: 100,
         saturationLevel: 100,
+        imageGrayscale: false,
+        imageInvert: false,
     },
     imageFilters: [],
     showDialog: false,
@@ -295,6 +297,24 @@ export default (state = defaultState, action: AnyAction): SettingsState => {
                 player: {
                     ...state.player,
                     saturationLevel: action.payload.level,
+                },
+            };
+        }
+        case SettingsActionTypes.SWITCH_IMAGE_GRAYSCALE: {
+            return {
+                ...state,
+                player: {
+                    ...state.player,
+                    imageGrayscale: action.payload.enabled,
+                },
+            };
+        }
+        case SettingsActionTypes.SWITCH_IMAGE_INVERT: {
+            return {
+                ...state,
+                player: {
+                    ...state.player,
+                    imageInvert: action.payload.enabled,
                 },
             };
         }
